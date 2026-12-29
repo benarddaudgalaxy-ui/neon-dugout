@@ -1,0 +1,29 @@
+{
+ "v": "pesdb 2026-12-29",
+ "date": "2026-12-29",
+ "source": "pesdb.net (eFootball)",
+ "count": 12901,
+ "leagues": {
+  "England (Premier League)": 607,
+  "England (Championship)": 737,
+  "Spain (Liga BBVA)": 647,
+  "Spain (Segunda)": 708,
+  "Italy (Serie A)": 665,
+  "Italy (Serie B)": 644,
+  "France (Ligue 1)": 537,
+  "France (Ligue 2)": 558,
+  "Netherlands (Eredivisie)": 550,
+  "Portugal (Liga)": 562,
+  "Brazil (Série A)": 528,
+  "Scotland (Premiership)": 360,
+  "Belgium (Pro League)": 554,
+  "Turkey (Süper Lig)": 606,
+  "Switzerland": 373,
+  "Denmark": 369,
+  "Other Europe": 92,
+  "USA (MLS)": 881,
+  "Argentina": 1102,
+  "Other": 0,
+  "Free Agent": 1821
+ }
+}
