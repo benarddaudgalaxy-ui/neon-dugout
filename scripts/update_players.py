@@ -56,10 +56,19 @@ def scrape_league(op, lg):
     url = BASE + '?availability=standard&league%5B%5D=' + str(lg) + '&sort=overall_rating&order=desc'
     heads, rows, page, last = None, [], 1, 1
     while page <= last:
-        s = fetch(op, url + '&page=%d' % page)
+        for k in range(4):
+            s = fetch(op[0], url + '&page=%d' % page)
+            h = [html.unescape(x) for x in re.findall(r'data-copy-heading="([^"]*)"', s)]
+            if 'Player ID' in h and 'Defensive Awareness' in h:
+                break
+            # the site forgot our column choice (cookie expired): start a fresh session and ask again
+            print('  page %d came back without the stat columns, new session' % page, flush=True)
+            time.sleep(20 * (k + 1))
+            op[0] = opener()
+        else:
+            raise RuntimeError('stat columns missing on page %d' % page)
         m = re.search(r'Page \d+ of ([\d,]+)', s)
         last = int(m.group(1).replace(',', '')) if m else page
-        h = [html.unescape(x) for x in re.findall(r'data-copy-heading="([^"]*)"', s)]
         if h:
             heads = h  # columns are read per page, so a page with a different layout still works
         if not heads:
@@ -113,7 +122,7 @@ def main():
     ap.add_argument('--out', default=os.path.join(HERE, '..', 'data'))
     a = ap.parse_args()
     clubs = json.load(open(os.path.join(HERE, 'clubs.json'), encoding='utf-8'))
-    op = opener()
+    op = [opener()]
     out, seen, counts = [], set(), {}
     for lg in [int(x) for x in a.leagues.split(',') if x.strip()]:
         try:
@@ -131,6 +140,7 @@ def main():
             out.append(convert(r, name, clubs))
             n += 1
         counts[name] = n
+        print('  kept', n, 'new players, total', len(out), flush=True)
     if len(out) < 2000:
         print('Too few players (%d); keeping the old list.' % len(out))
         sys.exit(1)
