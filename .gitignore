@@ -3,3 +3,5 @@ __pycache__/
 android/.gradle/
 android/build/
 android/app/build/
+android/app/*.jks
+android/app/src/main/assets/www/

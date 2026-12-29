@@ -1,0 +1,36 @@
+name: Update player list from pesdb
+
+on:
+  schedule:
+    - cron: '23 19 * * 0'   # every Sunday 19:23 UTC (Monday 03:23 Malaysia time)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: players
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Download and convert pesdb players
+        run: python3 scripts/update_players.py
+
+      - name: Save the new list
+        run: |
+          git config user.name "neon-dugout bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/players.json data/players_meta.json
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "Player list update $(date -u +%Y-%m-%d)"
+          git push

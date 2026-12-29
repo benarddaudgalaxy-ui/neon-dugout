@@ -1,0 +1,67 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+    paths: ['index.html', 'android/**', '.github/workflows/build-apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Put the hub inside the app
+        run: |
+          mkdir -p android/app/src/main/assets/www
+          cp index.html android/app/src/main/assets/www/index.html
+
+      - name: Unlock the signing key
+        env:
+          APK_KEY_PASS: ${{ secrets.APK_KEY_PASS }}
+        run: |
+          if [ -n "$APK_KEY_PASS" ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in android/app/neon-dugout.jks.enc -out android/app/neon-dugout.jks -pass env:APK_KEY_PASS
+          else
+            echo "::warning::APK_KEY_PASS secret is missing: using a one-off key, so this APK will not install over an older one."
+            keytool -genkeypair -keystore android/app/neon-dugout.jks -storepass temporary -keypass temporary -alias neondugout -keyalg RSA -keysize 2048 -validity 20000 -dname "CN=Neon Dugout"
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build APK
+        working-directory: android
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+          APK_KEY_PASS: ${{ secrets.APK_KEY_PASS }}
+        run: gradle assembleRelease --no-daemon
+
+      - name: Rename APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk NeonDugout.apk
+
+      - name: Keep APK as a build file
+        uses: actions/upload-artifact@v4
+        with:
+          name: NeonDugout-apk
+          path: NeonDugout.apk
+
+      - name: Publish as a release (easy download on the phone)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="apk-${{ github.run_number }}"
+          gh release create "$TAG" NeonDugout.apk \
+            --title "Neon Dugout app (build ${{ github.run_number }})" \
+            --notes "Download NeonDugout.apk on your phone and open it to install. Newer builds install over the old one." \
+            --latest

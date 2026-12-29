@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 HERE = os.path.dirname(os.path.abspath(__file__))
 BASE = 'https://pesdb.net/efootball/players/'
 UA = 'Mozilla/5.0 (compatible; NeonDugout-SquadSync/1.0; weekly player list for a PES 2014 PSP patch)'
-PAUSE = 1.5
+PAUSE = 3.0
 
 # pesdb league filter values -> label used in the list
 LEAGUES = {
@@ -46,9 +46,9 @@ def fetch(op, url, tries=4):
     for k in range(tries):
         try:
             return op.open(url, timeout=90).read().decode('utf-8', 'replace')
-        except Exception as e:  # network hiccup: wait longer each time
+        except Exception as e:  # network hiccup or "too many requests": wait longer each time
             print('  retry', k + 1, e, flush=True)
-            time.sleep(10 * (k + 1))
+            time.sleep((60 if '429' in str(e) else 10) * (k + 1))
     raise RuntimeError('could not load ' + url)
 
 
@@ -60,10 +60,10 @@ def scrape_league(op, lg):
         m = re.search(r'Page \d+ of ([\d,]+)', s)
         last = int(m.group(1).replace(',', '')) if m else page
         h = [html.unescape(x) for x in re.findall(r'data-copy-heading="([^"]*)"', s)]
-        if heads is None:
-            heads = h
-        elif h and h != heads:
-            raise RuntimeError('table columns changed on page %d' % page)
+        if h:
+            heads = h  # columns are read per page, so a page with a different layout still works
+        if not heads:
+            raise RuntimeError('no player table on page %d' % page)
         tb = s[s.find('<tbody'):s.find('</tbody>')]
         for tr in re.findall(r'<tr[^>]*>(.*?)</tr>', tb, re.S):
             v = [html.unescape(x) for x in re.findall(r'<td[^>]*data-copy-value="([^"]*)"', tr)]

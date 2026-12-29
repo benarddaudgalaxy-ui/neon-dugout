@@ -1,0 +1,52 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.neondugout.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.neondugout.app'
+        minSdk 24
+        targetSdk 34
+        // CI sets these from the build number so every APK installs over the last one
+        versionCode((System.getenv('BUILD_NUMBER') ?: '1') as int)
+        versionName "1." + (System.getenv('BUILD_NUMBER') ?: '0')
+    }
+
+    // The signing key is stored encrypted (neon-dugout.jks.enc). The build unlocks it with the
+    // APK_KEY_PASS repo secret, so every build has the same key and installs over the old one.
+    signingConfigs {
+        app {
+            storeFile file('neon-dugout.jks')
+            storePassword System.getenv('APK_KEY_PASS') ?: 'temporary'
+            keyAlias 'neondugout'
+            keyPassword System.getenv('APK_KEY_PASS') ?: 'temporary'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.app
+        }
+        debug {
+            signingConfig signingConfigs.app
+        }
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.11.0'
+}
