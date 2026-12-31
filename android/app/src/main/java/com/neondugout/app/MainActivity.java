@@ -57,6 +57,19 @@ public class MainActivity extends Activity {
     /* Downloads made by any tool (also inside the hub's frames) go through window.NDApp. */
     private static final String SHIM =
         "(function(){if(window.__ndShim)return;window.__ndShim=1;var A=window.NDApp;if(!A)return;" +
+        // Keep long jobs running in the background / screen off. setTimeout(0) yields get throttled
+        // to ~1/sec when the page is hidden; reroute them through a MessageChannel (not throttled) so
+        // loops keep full speed, and ask the app to hold a wake lock + foreground service while hidden.
+        "var _mc=new MessageChannel(),_yq=[];_mc.port1.onmessage=function(){var f=_yq.shift();if(f)f()};" +
+        "var _keeping=false,_busyT=0,_startT=0;" +
+        "function _keep(on){if(on===_keeping)return;_keeping=on;try{if(A&&A.keepAwake)A.keepAwake(on)}catch(e){}}" +
+        // Start the keep-alive once work has run continuously for ~0.6s, WHILE still foreground (Android
+        // 12+ forbids starting a foreground service from the background). It then persists when hidden.
+        "function _mark(){var n=Date.now();if(n-_busyT>800)_startT=n;_busyT=n;if(!_keeping&&n-_startT>=600)_keep(true)}" +
+        "window.NDYIELD=function(){_mark();return new Promise(function(r){_yq.push(r);_mc.port2.postMessage(0)})};" +
+        "var _st=window.setTimeout;" +
+        "window.setTimeout=function(fn,delay){if(typeof fn==='function'&&(delay|0)<=0){_mark();if(document.hidden){_yq.push(fn);_mc.port2.postMessage(0);return 0}}return _st.apply(window,arguments)};" +
+        "_st(function tk(){if(_keeping&&Date.now()-_busyT>6000)_keep(false);_st(tk,3000)},3000);" +
         "function send(href,name){fetch(href).then(function(r){return r.blob()}).then(function(b){" +
         " var id=A.fileStart(name||'download',b.type||'application/octet-stream');var CH=393216,o=0;" +
         " (function next(){if(o>=b.size){A.fileEnd(id);return}var s=b.slice(o,o+CH);o+=CH;var fr=new FileReader();" +
@@ -142,6 +155,12 @@ public class MainActivity extends Activity {
                 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 12);
         }
+        // Android 13+: ask for notification permission so the background-work notice can show
+        // (the foreground service still runs even if this is denied).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 13);
+        }
         if (savedInstanceState != null) web.restoreState(savedInstanceState);
         else web.loadUrl(START_URL);
     }
@@ -209,6 +228,22 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void toast(String t) { MainActivity.this.toast(t); }
+
+        /** Hold (on=true) or release (on=false) the background keep-alive: foreground service + wake lock. */
+        @JavascriptInterface
+        public void keepAwake(final boolean on) {
+            runOnUiThread(() -> {
+                Intent i = new Intent(MainActivity.this, KeepAliveService.class);
+                try {
+                    if (on) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(i);
+                        else startService(i);
+                    } else {
+                        stopService(i);
+                    }
+                } catch (Exception ignored) { }
+            });
+        }
 
         /** Starts a file in Download/Neon Dugout and returns its id. */
         @JavascriptInterface
